@@ -104,3 +104,40 @@ func (s *Store) ProposeRefund(ctx context.Context, caseID string, amountCents in
 	proposal := s.proposals[id].proposal
 	return proposal, nil
 }
+
+// Confirm moves money exactly once per proposal. A retry with the same key returns the saved refund.
+func (s *Store) Confirm(ctx context.Context, proposalID, idempotencyKey string) (Refund, error) {
+	if err := ctx.Err(); err != nil {
+		return Refund{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	rec := s.proposals[proposalID]
+	if rec == nil {
+		return Refund{}, fmt.Errorf("confirm %q: %w", proposalID, ErrProposalNotFound)
+	}
+	if owner, used := s.keys[idempotencyKey]; used && owner != proposalID {
+		return Refund{}, fmt.Errorf("confirm %q with key %q: %w", proposalID, idempotencyKey, ErrKeyReused)
+	}
+	if rec.proposal.Status == StatusConfirmed {
+		if rec.key == idempotencyKey {
+			return rec.refund, nil
+		}
+		return Refund{}, fmt.Errorf("confirm %q: %w", proposalID, ErrAlreadyConfirmed)
+	}
+
+	c := s.cases[rec.proposal.CaseID]
+	if c.RefundedCents+rec.proposal.AmountCents > c.OrderTotalCents {
+		return Refund{}, fmt.Errorf("confirm %q: %d refunded + %d requested > %d total: %w",
+			proposalID, c.RefundedCents, rec.proposal.AmountCents, c.OrderTotalCents, ErrRefundExceedsTotal)
+	}
+
+	c.RefundedCents += rec.proposal.AmountCents
+	c.RefundCount++
+	rec.proposal.Status = StatusConfirmed
+	rec.key = idempotencyKey
+	rec.refund = Refund{ProposalID: proposalID, CaseID: rec.proposal.CaseID, AmountCents: rec.proposal.AmountCents}
+	s.keys[idempotencyKey] = proposalID
+	return rec.refund, nil
+}
