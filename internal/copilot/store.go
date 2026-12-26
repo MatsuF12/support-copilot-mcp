@@ -1,4 +1,4 @@
-package main
+package copilot
 
 import (
 	"context"
@@ -94,7 +94,7 @@ func (s *Store) ProposeRefund(ctx context.Context, caseID string, amountCents in
 		return Proposal{}, fmt.Errorf("propose refund for %q: %w", caseID, ErrCaseNotFound)
 	}
 	if amountCents <= 0 || amountCents > caseFound.OrderTotalCents {
-		return Proposal{}, fmt.Errorf("refund of %d cents: %w", amountCents, ErrInvalidAmount)
+		return Proposal{}, fmt.Errorf("refund of %d cents on order of %d cents: %w", amountCents, caseFound.OrderTotalCents, ErrInvalidAmount)
 	}
 
 	s.nextID++

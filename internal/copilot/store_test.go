@@ -1,4 +1,4 @@
-package main
+package copilot
 
 import (
 	"context"
@@ -18,15 +18,15 @@ func TestGetCase(t *testing.T) {
 		t.Fatal(err)
 	}
 	if c.OrderTotalCents != 10000 {
-		t.Fatal(c.OrderTotalCents)
+		t.Fatalf("OrderTotalCents = %d, want 10000", c.OrderTotalCents)
 	}
-	_, err = s.GetCase(context.Background(), "case-404")
-	if err == nil {
-		t.Fatal("Expect error")
-	}
-	_, err = s.GetCase(context.Background(), "test-get-case-not-found-is-sentinel")
+}
+
+func TestGetCaseNotFoundIsSentinel(t *testing.T) {
+	s := NewStore()
+	_, err := s.GetCase(context.Background(), "case-404")
 	if !errors.Is(err, ErrCaseNotFound) {
-		t.Fatal(err)
+		t.Fatalf("erro = %v, want ErrCaseNotFound", err)
 	}
 }
 
@@ -59,19 +59,25 @@ func TestProposeRefund(t *testing.T) {
 			s := newTestStore(t)
 			p, err := s.ProposeRefund(context.Background(), tt.caseID, tt.refundAmount)
 			if !errors.Is(err, tt.refundErr) {
-				t.Fatalf("error = %v, want %v", err, tt.refundErr)
+				t.Fatalf("erro = %v, want %v", err, tt.refundErr)
 			}
 			if tt.refundErr == nil {
 				if p.Status != StatusPending {
 					t.Errorf("status = %v, want %v", p.Status, StatusPending)
 				}
 				if p.AmountCents != tt.refundAmount {
-					t.Errorf("amount = %d, want %d", p.AmountCents, tt.refundAmount)
+					t.Errorf("valor = %d, want %d", p.AmountCents, tt.refundAmount)
 				}
 			}
-			c, _ := s.GetCase(context.Background(), tt.caseID)
+			c, err := s.GetCase(context.Background(), tt.caseID)
+			if errors.Is(err, ErrCaseNotFound) {
+				return // caso inexistente: não há saldo para verificar
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
 			if c.RefundCount != 0 || c.RefundedCents != 0 {
-				t.Errorf("case moved money: count=%d cents=%d", c.RefundCount, c.RefundedCents)
+				t.Errorf("caso movimentou dinheiro: count=%d centavos=%d", c.RefundCount, c.RefundedCents)
 			}
 		})
 	}
@@ -97,7 +103,7 @@ func TestConfirm(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s := newTestStore(t)
-			for i := 0; i < 2; i++ {
+			for range 2 {
 				if _, err := s.ProposeRefund(context.Background(), "case-1", 2500); err != nil {
 					t.Fatal(err)
 				}
@@ -109,16 +115,48 @@ func TestConfirm(t *testing.T) {
 			}
 			r, err := s.Confirm(context.Background(), tt.proposal, tt.key)
 			if !errors.Is(err, tt.wantErr) {
-				t.Fatalf("error = %v, want %v", err, tt.wantErr)
+				t.Fatalf("erro = %v, want %v", err, tt.wantErr)
 			}
 			if tt.wantErr == nil && (r.ProposalID != tt.proposal || r.AmountCents != 2500) {
-				t.Errorf("refund = %+v", r)
+				t.Errorf("reembolso = %+v", r)
 			}
-			c, _ := s.GetCase(context.Background(), "case-1")
+			c, err := s.GetCase(context.Background(), "case-1")
+			if err != nil {
+				t.Fatal(err)
+			}
 			if c.RefundCount != tt.wantCount || c.RefundedCents != tt.wantCents {
-				t.Errorf("case count=%d cents=%d, want %d and %d", c.RefundCount, c.RefundedCents, tt.wantCount, tt.wantCents)
+				t.Errorf("caso count=%d centavos=%d, want %d e %d", c.RefundCount, c.RefundedCents, tt.wantCount, tt.wantCents)
 			}
 		})
+	}
+}
+
+// Duas propostas de 6000 no caso de 10000: a segunda não pode passar do total.
+func TestConfirmRefundLimit(t *testing.T) {
+	ctx := context.Background()
+	s := newTestStore(t)
+	p1, err := s.ProposeRefund(ctx, "case-1", 6000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p2, err := s.ProposeRefund(ctx, "case-1", 6000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Confirm(ctx, p1.ID, "key-a"); err != nil {
+		t.Fatalf("primeira confirmação falhou: %v", err)
+	}
+
+	_, err = s.Confirm(ctx, p2.ID, "key-b")
+	if !errors.Is(err, ErrRefundExceedsTotal) {
+		t.Fatalf("erro = %v, want ErrRefundExceedsTotal", err)
+	}
+	c, err := s.GetCase(ctx, "case-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.RefundedCents != 6000 || c.RefundCount != 1 {
+		t.Errorf("caso count=%d centavos=%d, want 1 e 6000", c.RefundCount, c.RefundedCents)
 	}
 }
 
@@ -136,7 +174,7 @@ func TestConfirmConcurrentRefundsOnce(t *testing.T) {
 	successes := 0
 	var unexpected []error
 
-	for i := 0; i < workers; i++ {
+	for i := range workers {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
@@ -155,13 +193,16 @@ func TestConfirmConcurrentRefundsOnce(t *testing.T) {
 	wg.Wait()
 
 	if successes != 1 {
-		t.Errorf("successes = %d, want 1", successes)
+		t.Errorf("sucessos = %d, want 1", successes)
 	}
 	for _, err := range unexpected {
-		t.Errorf("unexpected error: %v", err)
+		t.Errorf("erro inesperado: %v", err)
 	}
-	c, _ := s.GetCase(context.Background(), "case-1")
+	c, err := s.GetCase(context.Background(), "case-1")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if c.RefundCount != 1 || c.RefundedCents != 2500 {
-		t.Errorf("case count=%d cents=%d, want 1 and 2500", c.RefundCount, c.RefundedCents)
+		t.Errorf("caso count=%d centavos=%d, want 1 e 2500", c.RefundCount, c.RefundedCents)
 	}
 }
