@@ -1,0 +1,10 @@
+# Binários gerados pelo make build
+bin/
+/support-copilot-mcp
+
+# Binários e saídas de teste do Go
+*.test
+*.out
+
+# Variáveis de ambiente locais, nunca versionar
+.env
