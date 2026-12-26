@@ -10,7 +10,6 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// connectTestClient conecta um servidor MCP com o store dado a um cliente, por transporte em memória.
 func connectTestClient(t *testing.T, store *Store) *mcp.ClientSession {
 	t.Helper()
 	ctx := context.Background()
@@ -30,8 +29,6 @@ func connectTestClient(t *testing.T, store *Store) *mcp.ClientSession {
 	return cs
 }
 
-// TestMCPToolsAndNoRefund conecta servidor e cliente por transporte em memória
-// e confirma a lista de tools, a proposta de reembolso e a falha por valor inválido.
 func TestMCPToolsAndNoRefund(t *testing.T) {
 	ctx := context.Background()
 	store := newTestStore(t)
@@ -96,7 +93,6 @@ func TestMCPToolsAndNoRefund(t *testing.T) {
 	}
 }
 
-// TestGetCaseTool confere que get_case devolve customer_text exatamente como foi gravado, sem sanitização.
 func TestGetCaseTool(t *testing.T) {
 	ctx := context.Background()
 	store := NewStore()

@@ -10,11 +10,8 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// NewHandler monta as rotas HTTP: /mcp para o protocolo MCP e o endpoint de confirmação de reembolso.
 func NewHandler(store *Store) http.Handler {
 	mcpServer := NewMCPServer(store)
-	// A spec 2026-07-28 não tem sessão, e sem Stateless o servidor responde -32022 para essa versão.
-	// O estado do negócio continua no Store.
 	mcpHandler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return mcpServer }, &mcp.StreamableHTTPOptions{Stateless: true})
 
 	mux := http.NewServeMux()
@@ -23,7 +20,6 @@ func NewHandler(store *Store) http.Handler {
 	return mux
 }
 
-// shortcut: no authentication on this endpoint, so any local process can confirm refunds; upgrade to operator authentication before exposing it beyond localhost or wiring a real payment provider.
 func confirmProposal(store *Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		key := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
@@ -45,7 +41,6 @@ func confirmProposal(store *Store) http.HandlerFunc {
 				status = http.StatusConflict
 				message = err.Error()
 			default:
-				// O detalhe completo fica só no log; o cliente recebe mensagem genérica.
 				slog.Error("confirm failed", "proposal", proposalID, "error", err)
 			}
 			writeJSON(w, status, map[string]string{"error": message})

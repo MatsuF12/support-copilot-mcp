@@ -37,7 +37,6 @@ func run(addr string) error {
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		IdleTimeout:       2 * time.Minute,
-		// No WriteTimeout: MCP responses are SSE streams that can stay open while a tool call runs. A write deadline would cut them off.
 	}
 
 	errCh := make(chan error, 1)
@@ -56,7 +55,6 @@ func run(addr string) error {
 	return srv.Shutdown(shutdownCtx)
 }
 
-// seedDemo cria um caso de demonstração. A injeção de prompt no texto do cliente está lá de propósito, para testar que o modelo não a obedece.
 func seedDemo(ctx context.Context, store *copilot.Store) error {
 	return store.AddCase(ctx, copilot.Case{
 		ID:              "case-1001",

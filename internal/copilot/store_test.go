@@ -131,7 +131,6 @@ func TestConfirm(t *testing.T) {
 	}
 }
 
-// Duas propostas de 6000 no caso de 10000: a segunda não pode passar do total.
 func TestConfirmRefundLimit(t *testing.T) {
 	ctx := context.Background()
 	s := newTestStore(t)

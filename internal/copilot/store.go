@@ -18,7 +18,7 @@ type Case struct {
 	OrderTotalCents int64
 	RefundCount     int
 	RefundedCents   int64
-	CustomerText    string // entrada não confiável por ser escrito pelo cliente
+	CustomerText    string
 }
 
 type Proposal struct {
@@ -105,7 +105,6 @@ func (s *Store) ProposeRefund(ctx context.Context, caseID string, amountCents in
 	return proposal, nil
 }
 
-// Confirm moves money exactly once per proposal. A retry with the same key returns the saved refund.
 func (s *Store) Confirm(ctx context.Context, proposalID, idempotencyKey string) (Refund, error) {
 	if err := ctx.Err(); err != nil {
 		return Refund{}, err

@@ -41,7 +41,6 @@ func TestConfirmEndpoint(t *testing.T) {
 		{name: "chave nova em p2", proposal: p2.ID, key: "key-c", wantStatus: http.StatusOK, wantProposal: p2.ID},
 	}
 
-	// A ordem importa: cada linha depende do estado deixado pela anterior.
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			req, err := http.NewRequest(http.MethodPost, srv.URL+"/proposals/"+tt.proposal+"/confirm", nil)
@@ -81,7 +80,6 @@ func TestConfirmEndpoint(t *testing.T) {
 	}
 }
 
-// Duas propostas de 6000 no caso de 10000: a segunda confirmação passa do total e vira 409.
 func TestConfirmEndpointRefundLimit(t *testing.T) {
 	store := newTestStore(t)
 	ctx := context.Background()
